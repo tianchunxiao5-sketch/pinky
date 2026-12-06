@@ -1,0 +1,57 @@
+name: Build PinkyLite unsigned ipa
+
+on:
+  workflow_dispatch:   # 手动点击运行，不自动触发
+  workflow_call:       # 允许被其它 workflow 调用
+
+jobs:
+  build:
+    runs-on: macos-15   # 自带 Xcode 26，满足 iOS 工程 SDK 要求
+    timeout-minutes: 40
+
+    steps:
+      - name: Download official iPhone kit
+        run: |
+          set -euxo pipefail
+          VER="2026.1206.13"
+          URL="https://github.com/DIYgod/pinky/releases/download/v${VER}/pinky-iphone-${VER}.tar.gz"
+          # 直连 GitHub 下载 release 资产（Actions 构建机网络无阻碍）
+          curl -fL --retry 3 -o kit.tar.gz "$URL"
+          SHA="b92bd878f6dc8ec472bda05917fb08010b13cb47ccc3ecd9d76bfdf5061f0618"
+          echo "${SHA}  kit.tar.gz" | shasum -a 256 -c -   # 校验官方指纹
+          mkdir kit && tar -xzf kit.tar.gz -C kit --strip-components=1
+          ls kit
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Build PinkyLite (unsigned)
+        run: |
+          set -euxo pipefail
+          cd kit
+          # 官方 kit 已内置 xcodeproj，但重新生成一次以匹配构建机环境（xcodegen 读 project.yml）
+          xcodegen generate --spec project.yml
+          xcodebuild -project Pinky.xcodeproj -scheme PinkyLite \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            PINKY_BUNDLE_ID=cc.diygod.pinky.standalone \
+            DEVELOPMENT_TEAM=492J8Q67PF \
+            build
+
+      - name: Package ipa
+        run: |
+          set -euxo pipefail
+          APP="kit/build/dd/Build/Products/Debug-iphoneos/PinkyLite.app"
+          test -d "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry PinkyLite-unsigned.ipa Payload
+          shasum -a 256 PinkyLite-unsigned.ipa | tee ipa.sha256
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PinkyLite-unsigned-ipa
+          path: PinkyLite-unsigned.ipa
+          retention-days: 7
