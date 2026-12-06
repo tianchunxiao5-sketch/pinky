@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euxo pipefail
           ls -d /Applications/Xcode*.app
-          CHOSEN=$(for p in /Applications/Xcode*.app; do v=$(basename "$p" | sed -n 's/^Xcode[_ ]\{0,1\}\([0-9][0-9.]*\)\.app$/\1/p'); [ -n "$v" ] && echo "$v $p"; done | sort -n | tail -1 | cut -d' ' -f2-)
+          CHOSEN=$(for p in /Applications/Xcode*.app; do v=$(basename "$p" | sed -n 's/^Xcode[_ ]\{0,1\}\([0-9][0-9.]*\)\.app$/\1/p'); if [ -n "$v" ]; then echo "$v $p"; fi; done | sort -n | tail -1 | cut -d' ' -f2-)
           [ -n "$CHOSEN" ] || { echo "no Xcode found"; exit 1; }
           echo "Using $CHOSEN"
           sudo xcode-select -s "$CHOSEN"
